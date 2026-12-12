@@ -19,7 +19,11 @@ def require(condition, message):
 
 
 def require_string_list(value, message):
-    require(isinstance(value, list) and all(isinstance(x, str) and x for x in value), message)
+    require(isinstance(value, list) and all(isinstance(x, str) and x.strip() for x in value), message)
+
+
+def nonblank_string(value):
+    return isinstance(value, str) and bool(value.strip())
 
 
 def prepare(raw, engine_sha):
@@ -61,6 +65,8 @@ def prepare(raw, engine_sha):
     require(monitor_return.get("institutional_effect") == "none", "Monitor return must have no institutional effect")
     require(monitor_return.get("return_status") == "returned", "Monitor return status mismatch")
     require(monitor_return.get("dormancy_entered") is True, "Monitor must return to dormancy")
+    require(monitor_return.get("result") == "material_signal" and signal.get("material_change") is True, "Monitor result must match material signal")
+    require(monitor_return.get("handoff_target") == "cit-monitor-council", "Invalid pre-conduction monitor recommendation")
 
     require(request.get("work_ref") is None, "Monitor conduction must not create Work")
     require(request.get("evidence_required") is True, "Evidence must be required")
@@ -79,6 +85,8 @@ def prepare(raw, engine_sha):
     context_refs = request.get("context_refs")
     require_string_list(signal_refs, "Malformed signal evidence refs")
     require_string_list(source_refs, "Malformed signal source refs")
+    require(bool(source_refs), "Missing raw source provenance")
+    require(bool(signal_refs), "Missing derived signal evidence")
     require_string_list(context_refs, "Malformed inference context refs")
     require(signal_id in context_refs, "Inference context lost signal identity")
     for ref in source_refs:
@@ -93,13 +101,16 @@ def prepare(raw, engine_sha):
     require(trace["timestamp"] == archive["captured_at"], "Capture timestamp mismatch")
     stamp = datetime.fromisoformat(trace["timestamp"].replace("Z", "+00:00"))
     require(stamp.tzinfo is not None, "Timestamp needs timezone")
+    status = result["status"]
+    require(status in ("completed", "failed", "refused", "degraded"), "Unknown inference status")
+    require(nonblank_string(plan.get("target_runtime")), "Missing or invalid target runtime")
+    if status == "completed":
+        for target in ("target_capability", "target_runtime", "target_model", "target_node"):
+            require(nonblank_string(plan.get(target)), "Missing or invalid completed execution identity: " + target)
     require(
         trace["workflow"] == "sovereign-inference/" + plan["strategy"] + "/" + plan["target_runtime"],
         "Runtime workflow mismatch",
     )
-
-    status = result["status"]
-    require(status in ("completed", "failed", "refused", "degraded"), "Unknown inference status")
     require(trace["status"] == status, "TRACE/result status mismatch")
     require(result.get("authority_effect") == "analysis_return", "Authority effect exceeds analysis")
 
@@ -124,7 +135,7 @@ def prepare(raw, engine_sha):
             ("runtime_used", "target_runtime"),
             ("model_used", "target_model"),
         ):
-            require(result.get(used) == plan.get(target), "Runtime/model/capability mismatch")
+            require(nonblank_string(result.get(used)) and result[used] == plan[target], "Runtime/model/capability mismatch")
         require(result.get("node_refs") == [plan.get("target_node")], "Node mismatch")
     else:
         require(handoff.get("target") is None, "Non-completed inference must not produce council handoff")

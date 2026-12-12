@@ -84,7 +84,7 @@ This preserves the current Archivist membrane rather than introducing the branch
 ## Run tests
 
 ```bash
-python3 -m unittest scripts/test_prepare_monitor_conduction_event.py -v
+python3 -m unittest discover -s scripts -p 'test_prepare_monitor_conduction_event.py' -v
 ```
 
 The test suite proves:
@@ -103,3 +103,9 @@ A green test does not prove live model execution, live monitor sensing, Archivis
 The first valid review question is narrower:
 
 > Can present-day Engine and Archivist reconstruct the same bounded event identity and exact evidence bytes without depending on obsolete branch state or widening authority?
+
+## Corrective-01 candidate revision
+
+The historical fixture above is retained unchanged. The separate `era-avot-circulation-001.corrective-01.completed.json` is 6295 bytes, SHA-256 `0ea5f16c37ada3f9b07ebd11d0585660d2be9931a3dfc9df47a00866f3dd8f31`. Both use the same logical specimen ID; the bytes and digest-addressed artifact paths are distinct. Do not overwrite the historical artifact or treat the revisions as interchangeable. Actual full-repository Engine producer: [`a9718fc5759b1f533d74caeede8d494643092a40`](https://github.com/sovereign-codex/AVOT-engine/commit/a9718fc5759b1f533d74caeede8d494643092a40), draft PR #20. [Engine CI](https://github.com/sovereign-codex/AVOT-engine/actions/runs/49022888049) re-derived the successor fixture byte-for-byte in a full checkout of PR test commit `73000bd1a7864953836a15376109a59f0086c193`, with identical Git tree `20c5728573a6a66ad064601434cca8515999e2c8`. Engine suite 49/49 and [offline receiver suite](https://github.com/sovereign-codex/AVOT-engine/actions/runs/49022888054) 64/64 passed. The successor was retrieved from the actual producer commit, independently hashed and mirrored with Git blob `e41e33e9ceb9eb1939c5a2aa68def23d8bcf0b78`. Positive Archivist custody tests use that actual producer pin. Negative cases retain a synthetic argument, not a provenance claim. No default branch merge or live model execution occurred. Independent reviewer acceptance is still required.
+
+The corrective mapper rejects empty or blank source/evidence refs, missing or invalid completed capability/runtime/model/node identities, contradictory monitor material-signal state and invalid pre-conduction recommendations. The existing completed-output check, separate derived index, strict real-local mapper and create-only staging remain intact. CI also owns the successor fixture path. Local tests extract and execute only the existing jq projection, never the ingestion workflow. No live dispatch, promotion or receiver activation.

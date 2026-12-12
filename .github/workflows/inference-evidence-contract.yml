@@ -7,6 +7,7 @@ on:
       - "scripts/prepare_monitor_conduction_event.py"
       - "scripts/test_prepare_monitor_conduction_event.py"
       - "fixtures/inference/era-avot-circulation-001.completed.json"
+      - "fixtures/inference/era-avot-circulation-001.corrective-01.completed.json"
       - "docs/ERA_AVOT_CIRCULATION_001.md"
       - ".github/workflows/ingest.yml"
       - ".github/workflows/inference-evidence-contract.yml"

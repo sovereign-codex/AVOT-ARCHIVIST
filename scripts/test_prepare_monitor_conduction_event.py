@@ -216,5 +216,93 @@ class MonitorConductionEventTests(unittest.TestCase):
             self.assertEqual(artifact.read_bytes(), raw)
 
 
+class CorrectiveMonitorConductionTests(unittest.TestCase):
+    SUCCESSOR = ROOT / "fixtures" / "inference" / "era-avot-circulation-001.corrective-01.completed.json"
+    SUCCESSOR_DIGEST = "0ea5f16c37ada3f9b07ebd11d0585660d2be9931a3dfc9df47a00866f3dd8f31"
+    # Full-checkout Engine candidate; CI executed a tree-identical PR test commit.
+    SUCCESSOR_ENGINE_SHA = "a9718fc5759b1f533d74caeede8d494643092a40"
+    # Synthetic argument for negative cases; never a producer provenance claim.
+    TEST_PRODUCER_SHA = "a" * 40
+
+    def data(self):
+        return json.loads(self.SUCCESSOR.read_bytes())
+
+    def test_successor_retains_logical_identity_and_distinct_artifact_digest(self):
+        raw = self.SUCCESSOR.read_bytes()
+        old, old_path = prepare(FIXTURE.read_bytes(), ENGINE_SHA)
+        new, new_path = prepare(raw, self.SUCCESSOR_ENGINE_SHA)
+        self.assertEqual(hashlib.sha256(FIXTURE.read_bytes()).hexdigest(), EXPECTED_DIGEST)
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), self.SUCCESSOR_DIGEST)
+        self.assertEqual(old["trace_id"], new["trace_id"])
+        self.assertNotEqual(old_path, new_path)
+        self.assertEqual(new_path, "evidence/inference/" + self.SUCCESSOR_DIGEST + ".json")
+        self.assertEqual(new["evidence"]["terminal_result"]["engine_commit"], self.SUCCESSOR_ENGINE_SHA)
+        self.assertEqual(new["evidence"]["terminal_result"]["model_execution"], "not_independently_verified")
+        self.assertEqual(new["evidence"]["terminal_result"]["promotion_gate"], "not_assessed")
+
+    def test_rejects_empty_or_blank_provenance_lists(self):
+        for field in ("source_refs", "evidence_refs"):
+            for value in ([], [""], ["  \t"], [None], None):
+                with self.subTest(field=field, value=value):
+                    data = self.data()
+                    data["result"]["monitor_signal"][field] = value
+                    with self.assertRaises(ValueError):
+                        prepare(encode(data), self.TEST_PRODUCER_SHA)
+
+    def test_completed_identity_missing_on_both_sides_is_not_equality_proof(self):
+        for plan_key, result_key in (("target_capability", "capability_used"), ("target_runtime", "runtime_used"), ("target_model", "model_used"), ("target_node", "node_refs")):
+            for value in (None, "", "  \t", 7, "missing"):
+                with self.subTest(plan_key=plan_key, value=value):
+                    data = self.data()
+                    a = data["result"]["inference"]["return_path"]["archivist"]
+                    if value == "missing":
+                        a["plan"].pop(plan_key)
+                        a["result"].pop(result_key)
+                    else:
+                        a["plan"][plan_key] = value
+                        a["result"][result_key] = [value] if result_key == "node_refs" else value
+                    with self.assertRaises(ValueError):
+                        prepare(encode(data), self.TEST_PRODUCER_SHA)
+
+    def test_rejects_contradictory_monitor_stage(self):
+        for status in ("failed", "no_material_change", None):
+            with self.subTest(status=status):
+                data = self.data()
+                data["result"]["monitor_evidence_return"]["result"] = status
+                with self.assertRaises(ValueError):
+                    prepare(encode(data), self.TEST_PRODUCER_SHA)
+        for target_value in (None, "other-council", ""):
+            with self.subTest(target=target_value):
+                data = self.data()
+                data["result"]["monitor_evidence_return"]["handoff_target"] = target_value
+                with self.assertRaises(ValueError):
+                    prepare(encode(data), self.TEST_PRODUCER_SHA)
+        data = self.data()
+        data["result"]["monitor_signal"]["material_change"] = False
+        with self.assertRaises(ValueError):
+            prepare(encode(data), self.TEST_PRODUCER_SHA)
+
+    def test_completed_output_must_be_nonblank(self):
+        for value in (None, "", "  \t\n"):
+            with self.subTest(value=value):
+                data = self.data()
+                data["result"]["inference"]["return_path"]["archivist"]["result"]["output"] = value
+                with self.assertRaises(ValueError):
+                    prepare(encode(data), self.TEST_PRODUCER_SHA)
+
+    def test_successor_staging_is_create_only_and_preserves_exact_bytes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "staged"
+            command = ["python3", str(ROOT / "scripts/prepare_monitor_conduction_event.py"), str(self.SUCCESSOR), "--engine-sha", self.SUCCESSOR_ENGINE_SHA, "--output-dir", str(output), "--sanitized-reviewed"]
+            subprocess.run(command, check=True, capture_output=True)
+            event = json.loads((output / "event.json").read_text())
+            artifact = output / event["evidence"]["terminal_result"]["artifact_path"]
+            self.assertEqual(artifact.read_bytes(), self.SUCCESSOR.read_bytes())
+            self.assertEqual(hashlib.sha256(artifact.read_bytes()).hexdigest(), self.SUCCESSOR_DIGEST)
+            self.assertEqual(event["evidence"]["terminal_result"]["engine_commit"], self.SUCCESSOR_ENGINE_SHA)
+            self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+            self.assertEqual(artifact.read_bytes(), self.SUCCESSOR.read_bytes())
+
+
 if __name__ == "__main__":
     unittest.main()
